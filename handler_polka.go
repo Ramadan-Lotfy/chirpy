@@ -1,12 +1,14 @@
 package main
 
 import (
+	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
 
+	"github.com/Ramadan-Lotfy/chirpy/internal/auth"
 	"github.com/google/uuid"
 )
 
@@ -16,6 +18,16 @@ func (cfg *apiConfig) handlerPolkaWebhooks(w http.ResponseWriter, r *http.Reques
 		Data  struct {
 			UserID uuid.UUID `json:"user_id"`
 		} `json:"data"`
+	}
+
+	apiKey, err := auth.GetAPIKey(r.Header)
+	if err != nil {
+		respondWithError(w, http.StatusUnauthorized, "Couldn't find API key")
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(apiKey), []byte(cfg.polkaKey)) != 1 {
+		respondWithError(w, http.StatusUnauthorized, "Invalid API key")
+		return
 	}
 
 	decoder := json.NewDecoder(r.Body)
@@ -30,7 +42,7 @@ func (cfg *apiConfig) handlerPolkaWebhooks(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	_, err := cfg.db.UpgradeUserToChirpyRed(r.Context(), params.Data.UserID)
+	_, err = cfg.db.UpgradeUserToChirpyRed(r.Context(), params.Data.UserID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			respondWithError(w, http.StatusNotFound, "User not found")
